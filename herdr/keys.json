@@ -1,6 +1,7 @@
 {
   "layout:coordinator": {
     "ctrl-shift-j": "mod.open:coordinator-agents",
-    "ctrl-shift-m": "layout.toggle:board"
+    "ctrl-shift-m": "layout.toggle:board",
+    "ctrl-shift-h": "layout.switch:main"
   }
 }

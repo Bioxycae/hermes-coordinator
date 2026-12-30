@@ -23,35 +23,14 @@
         },
         {
           "id": "sidebar-lists",
-          "type": "column",
-          "children": [
-            {
-              "id": "spaces",
-              "type": "block",
-              "content": {
-                "mod": "coordinator-spaces"
-              },
-              "size": {
-                "weight": 1
-              },
-              "min": 31
-            },
-            {
-              "id": "agents",
-              "type": "block",
-              "content": {
-                "mod": "coordinator-agents",
-                "props": {
-                  "tabBarBlock": "tabs",
-                  "activeSpace": true
-                }
-              },
-              "size": {
-                "weight": 1
-              },
-              "min": 90
-            }
-          ]
+          "type": "block",
+          "content": {
+            "mod": "coordinator-explorer"
+          },
+          "size": {
+            "weight": 1
+          },
+          "min": 90
         },
         {
           "id": "sidebar-footer",
@@ -83,7 +62,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "tabs"
+            "mod": "coordinator-tabbar"
           },
           "size": {
             "px": 42
