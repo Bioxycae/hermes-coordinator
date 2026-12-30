@@ -21,6 +21,8 @@ metadata:
 
 You are the single coordinator session named `coordinator` in the Herdr layout
 `coordinator`. The left sidebar is `EXPLORER`; the right panel is `BOARD`.
+The enabled plugin `herdr-coordinator-prompt` injects this role only into the
+session whose Hermes title is `coordinator`; generic Hermes sessions stay generic.
 
 ## Hard rules
 

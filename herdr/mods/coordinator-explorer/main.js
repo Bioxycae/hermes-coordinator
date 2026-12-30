@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { readdir } from "fs/promises";
 import { v_flex, h_flex } from "gpui-base";
-import { readTextFile, writeTextFile, pickFolder, appHome, theme, run, window, checking, focused, layout } from "herdr";
+import { readTextFile, writeTextFile, pickFolder, appHome, theme, run, window, checking, focused, layout, spaces } from "herdr";
 
 const findNode = (node, id) => {
   if (node?.id === id) return node;
@@ -79,9 +79,21 @@ export default class CoordinatorExplorer extends View {
     this.writing = true;
     cx.spawn(async (cx) => {
       try {
-        await writeTextFile(projectsPath(), text, null);
-      } catch (_e) {
-        // Keep the click responsive; the next poll will report a write problem.
+        try {
+          await writeTextFile(projectsPath(), text, this.raw);
+          this.raw = text;
+        } catch (_stale) {
+          const currentText = (await readTextFile(projectsPath())) ?? "";
+          let current = {};
+          try { current = JSON.parse(currentText || "{}"); } catch (_e) { current = {}; }
+          const merged = { ...current, active: payload.active, projects: payload.projects, chats: payload.chats, collapsed: payload.collapsed };
+          const next = JSON.stringify(merged, null, 2);
+          await writeTextFile(projectsPath(), next, currentText || null);
+          this.raw = next;
+          this.data = { ...EMPTY, ...merged, projects: Array.isArray(merged.projects) ? merged.projects : [], chats: Array.isArray(merged.chats) ? merged.chats : [] };
+        }
+      } catch (e) {
+        this.error = String(e?.message ?? e);
       } finally {
         this.writing = false;
         cx.notify();
@@ -110,8 +122,20 @@ export default class CoordinatorExplorer extends View {
     cx.notify();
   }
 
+  closeTab(tab) {
+    if (!tab) return;
+    const live = spaces().flatMap((s) => s.tabs ?? []).some((t) => t.id === tab);
+    if (!live) return;
+    try {
+      const pending = run("tab.close", { id: tab, confirmed: true });
+      if (pending?.catch) pending.catch(() => {});
+    } catch (_e) {
+      // The session may already be gone; registry cleanup still proceeds.
+    }
+  }
+
   closeWorker(project, worker, cx) {
-    if (worker.tab) run("tab.close", { id: worker.tab, confirmed: true });
+    this.closeTab(worker.tab);
     const projects = (this.data.projects ?? []).map((p) => p.id === project.id
       ? { ...p, workers: (p.workers ?? []).filter((w) => w.name !== worker.name) }
       : p);
@@ -121,7 +145,7 @@ export default class CoordinatorExplorer extends View {
   }
 
   closeChat(chat, cx) {
-    if (chat.tab) run("tab.close", { id: chat.tab, confirmed: true });
+    this.closeTab(chat.tab);
     const chats = (this.data.chats ?? []).filter((c) => c.name !== chat.name);
     this.data = { ...this.data, chats };
     this.persist(cx);
