@@ -1,8 +1,17 @@
 import { View, div, svg } from "gpui-kit";
 import { readdir } from "fs/promises";
 import { v_flex, h_flex } from "gpui-base";
-import { readTextFile, writeTextFile, pickFolder, appHome, theme, run, window, checking, focused } from "herdr";
+import { readTextFile, writeTextFile, pickFolder, appHome, theme, run, window, checking, focused, layout } from "herdr";
 
+const findNode = (node, id) => {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const hit = findNode(child, id);
+    if (hit) return hit;
+  }
+  return null;
+};
+const narrow = () => (findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 const EMPTY = { active: null, projects: [], collapsed: [] };
 const norm = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 const projectsPath = () => `${appHome().replace(/\\/g, "/")}/data/coordinator-projects.json`;
@@ -150,7 +159,7 @@ export default class CoordinatorExplorer extends View {
       .hover((s) => s.bg(active ? t.selected : t.hover))
       .cursor_pointer()
       .on_click((_e, cx) => this.selectProject(project, cx))
-      .child(h_flex().id(`project-toggle-${project.id}`).size(18).items_center().justify_center().rounded(4).hover((s) => s.bg(t.hover)).cursor_pointer().on_click((e, cx) => { cx.stop_propagation(); this.toggleProject(project, cx); }).child(div().text_size(10).text_color(t.dim).child(expanded ? "▾" : "▸")))
+      .child(h_flex().id(`project-toggle-${project.id}`).size(18).items_center().justify_center().rounded(4).hover((s) => s.bg(t.hover)).cursor_pointer().on_click((e, cx) => { cx.stop_propagation(); this.toggleProject(project, cx); }).child(svg(`mods/workspace-chrome/chevron-${expanded ? "down" : "right"}.svg`).size(10).text_color(active ? t.foreground : t.dim)))
       .child(svg("mods/workspace-chrome/folder.svg").size(14).text_color(active ? t.foreground : t.muted))
       .child(div().flex_1().text_size(13).text_color(active ? t.foreground : t.muted).truncate().child(project.name ?? project.id))
       .when(pending, (el) => el.child(div().size(6).rounded(3).bg(t.blocked)))
@@ -162,6 +171,7 @@ export default class CoordinatorExplorer extends View {
     const clickable = Boolean(address);
     const active = address && focused()?.terminal === address;
     const status = this.pendingFor(project, worker) ? "blocked" : (worker.status ?? "idle");
+    const iconColor = status === "blocked" ? t.blocked : status === "working" ? t.working : status === "done" ? t.done : (active ? t.foreground : t.muted);
     return h_flex()
       .id(`worker-${project.id}-${index}`)
       .flex_none()
@@ -173,12 +183,35 @@ export default class CoordinatorExplorer extends View {
       .items_center()
       .when(active, (el) => el.bg(t.selected))
       .when(clickable, (el) => el.hover((s) => s.bg(active ? t.selected : t.hover)).cursor_pointer().on_click((_e, cx) => { run("pane.focus", { terminal: address }); cx.notify(); }))
-      .child(div().size(6).rounded(3).bg(STATUS_COLOR(t, status)))
+      .child(svg("mods/workspace-chrome/terminal.svg").size(12).text_color(iconColor))
       .child(div().flex_1().text_size(12).text_color(active ? t.foreground : clickable ? t.muted : t.dim).truncate().child(worker.name ?? "worker"));
+  }
+
+  renderRail(t, cx) {
+    const projects = this.data.projects ?? [];
+    return v_flex().size_full().bg(t.chrome).items_center().gap(2).overflow_hidden()
+      .child(h_flex().flex_none().h(35).items_center().justify_center()
+        .child(h_flex().id("explorer-add").size(26).items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Tambah folder project").on_click((_e, cx) => this.pickProject(cx)).child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.muted))))
+      .child(v_flex().flex_1().gap(4).items_center().overflow_y_scrollbar().children(
+        projects.map((project) => {
+          const active = this.data.active === project.id;
+          const pending = this.approvals.some((a) => norm(a.cwd) === norm(project.folder));
+          const count = Array.isArray(project.workers) ? project.workers.length : 0;
+          return h_flex().id(`project-rail-${project.id}`).flex_none().relative().size(30).items_center().justify_center().rounded(6)
+            .bg(active ? t.selected : t.chrome)
+            .hover((s) => s.bg(active ? t.selected : t.hover))
+            .cursor_pointer()
+            .tooltip(`${project.name ?? project.id}${count ? ` · ${count} worker` : ""}`)
+            .on_click((_e, cx) => this.selectProject(project, cx))
+            .child(svg("mods/workspace-chrome/folder.svg").size(15).text_color(active ? t.foreground : t.muted))
+            .when(pending, (el) => el.child(div().absolute().top(3).right(3).size(5).rounded(3).bg(t.blocked)));
+        })
+      ));
   }
 
   render(cx) {
     const t = theme();
+    if (narrow()) return this.renderRail(t, cx);
     const projects = this.data.projects ?? [];
     const rows = [];
     for (const project of projects) {

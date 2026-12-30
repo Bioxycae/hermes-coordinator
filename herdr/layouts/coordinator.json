@@ -167,7 +167,7 @@
   ],
   "background": "canvas",
   "preview": "layouts/coordinator.png",
-  "title": "Coordinator",
+  "title": "Hermes Coordinator",
   "terminal_padding": [
     14,
     12

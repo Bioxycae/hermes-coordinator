@@ -1,6 +1,6 @@
-# Akuraja Coordinator
+# Hermes Coordinator
 
-![Akuraja Coordinator](preview.png)
+![Hermes Coordinator](preview.png)
 
 A Herdr layout for one coordinator Hermes session, a project-folder explorer on the left, a per-project approvals board on the right, and global navigation tabs at the top. The top-bar coordinator pill is permanent; workers are separate Hermes tabs opened by clicking them in the explorer or board. The explorer has a `+` folder picker and per-folder expand/collapse, and the top bar keeps window minimize, maximize and close controls.
 
