@@ -91,6 +91,7 @@ export default class CoordinatorExplorer extends View {
       .items_center()
       .bg(active ? t.selected : t.chrome)
       .hover((s) => s.bg(active ? t.selected : t.hover))
+      .cursor_pointer()
       .on_click((_e, cx) => this.selectProject(project, cx))
       .child(svg("mods/workspace-chrome/folder.svg").size(14).text_color(active ? t.foreground : t.muted))
       .child(div().flex_1().text_size(13).text_color(active ? t.foreground : t.muted).truncate().child(project.name ?? project.id))
@@ -109,7 +110,7 @@ export default class CoordinatorExplorer extends View {
       .px(8)
       .rounded(5)
       .items_center()
-      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).on_click(() => run("pane.focus", { terminal: address })))
+      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("pane.focus", { terminal: address })))
       .child(div().size(6).rounded(3).bg(STATUS_COLOR(t, worker.status)))
       .child(div().flex_1().text_size(12).text_color(clickable ? t.muted : t.dim).truncate().child(worker.name ?? "worker"));
   }
@@ -137,7 +138,7 @@ export default class CoordinatorExplorer extends View {
         h_flex().flex_none().h(35).px(10).items_center().gap(6)
           .child(div().text_size(11.5).font_semibold().text_color(t.dim).child("EXPLORER"))
           .child(div().flex_1())
-          .child(h_flex().id("explorer-add").size(24).items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pickProject(cx)).child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.muted)))
+          .child(h_flex().id("explorer-add").size(24).items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Tambah folder project").on_click((_e, cx) => this.pickProject(cx)).child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.muted)))
           .child(div().text_size(10.5).text_color(t.dim).child(`${projects.length}`))
       )
       .child(

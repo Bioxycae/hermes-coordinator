@@ -2,7 +2,7 @@
 
 ![Akuraja Coordinator](preview.png)
 
-A Herdr layout for one coordinator Hermes session, a project-folder explorer on the left, and a per-project board on the right. The center shows only the active tab label with no close button; workers are separate Hermes sessions and only appear when focused. The explorer has a `+` folder picker, and the top bar keeps window minimize, maximize and close controls.
+A Herdr layout for one coordinator Hermes session, a project-folder explorer on the left, and a global board on the right. The center shows only the active tab label with no close button; workers are separate Hermes sessions and only appear when focused. The explorer has a `+` folder picker, and the top bar keeps window minimize, maximize and close controls.
 
 This is a customized build of the [petekp/coordinator](https://github.com/petekp/coordinator) Herdr layout. The visual foundation is theirs; the explorer, single-tab bar, board, live summary, Windows key bindings and disabled update checker are local changes.
 
@@ -19,11 +19,11 @@ This is a customized build of the [petekp/coordinator](https://github.com/petekp
   - The active tab, with pane headers from `coordinator-pane`.
   - Coordinator is a normal Hermes tab named `coordinator`.
 - Right board, 340px:
-  - Header `BOARD`, worker count `x/20`, `FULL` button.
-  - Project name and last update time.
-  - Tabs: `Inbox`, `Ringkasan`, `PR`, `Issue`, `Kanban`.
-  - `FULL` opens a 920x700 modal dialog with the same tabs, larger text, and a `Tutup` button.
-  - Inbox and summary rows focus the worker terminal when the item has an `address`.
+  - Header `BOARD`, global worker count, icon button to open the full modal (tooltip: Buka board layar penuh).
+  - Project name `Semua Project` and last update time.
+  - Tabs: `Inbox`, `Selesai`, `Ringkasan`, `PR`, `Issue`, `Kanban`.
+  - The icon button opens a 920x700 modal dialog with the same tabs, larger text, and a `Tutup` button.
+  - Inbox, Selesai and summary rows show project/worker, have a pointer cursor when clickable, and focus the worker terminal when the item has an `address`.
 - Bottom: Herdr status bar with machine, branch and agent count.
 - `ctrl-shift-j`: opens the agent jumper.
 - `ctrl-shift-m`: hides or shows the board.
@@ -32,8 +32,8 @@ This is a customized build of the [petekp/coordinator](https://github.com/petekp
 ## How it behaves
 
 - Explorer reads `data/coordinator-projects.json` every 2 seconds. Clicking a project writes its id to `active`; clicking a worker calls `pane.focus`; `+` calls `pickFolder` and appends the chosen folder.
-- Board reads `data/coordinator-projects.json`, finds the active project, then reads `data/coordinator-boards/<project-id>.json` every 2 seconds. Missing files show an empty board for that project. Switching folders never reuses another project's inbox or summaries.
-- `Ringkasan` combines live Herdr state (spaces, tabs, agents, active space), Hermes stats (sessions/messages/today from `state.db`), 9Router usage (today plus 7-day from `usageDaily` via SSH to caeserver) and the active project count. The helper is `coordinator-skill/scripts/coord_stats.py`; the board runs it every 30 seconds.
+- Board reads global `data/coordinator-board.json` every 2 seconds plus `coordinator-projects.json` for project/worker totals. It is global: switching folders does not change Inbox, Selesai, Ringkasan, PR, Issue or Kanban. Items carry a `project` label and optional `address` so a click jumps to the worker session.
+- `Ringkasan` combines live Herdr state (spaces, tabs, agents, active space), Hermes stats (sessions/messages/today from `state.db`), 9Router usage (today plus 7-day from `usageDaily` via SSH to caeserver) and project totals. The helper is `coordinator-skill/scripts/coord_stats.py`; the board runs it every 30 seconds.
 - The 20-worker cap is enforced by `coordinator-skill/scripts/coord.py` (exit 2 for worker 21), not by the layout.
 - No Claude Code inbox plugin is required. No network requests from the topbar: `CHECK_FOR_UPDATES = false`.
 
@@ -76,7 +76,7 @@ Under `appHome()/data/` (Windows: `C:\Users\Daniel\.config\herdr-app\data\`).
 }
 ```
 
-`coordinator-board.json` is kept only as legacy fallback when no project is active.
+`coordinator-board.json` is the global board. `coordinator-boards/<project-id>.json` is legacy only and not read by the board.
 
 ## Coordinator session
 
@@ -100,7 +100,7 @@ Herdr's `tab.new --task` appends the task to argv for this launcher and makes He
 `coordinator-skill/` holds the Hermes skill and scripts:
 
 - `SKILL.md`: routing rules, 20-worker cap, project/board flow.
-- `scripts/coord.py`: project registry, active project, worker add/update/remove, per-project board sync, 20-worker cap.
+- `scripts/coord.py`: project registry, active project, worker add/update/remove, global board sync, 20-worker cap.
 - `scripts/coord_stats.py`: live Hermes and 9Router stats for `Ringkasan`.
 
 Install by copying `coordinator-skill/` to the Hermes skills directory as `herdr-coordinator/`, and copy `scripts/coord_stats.py` path into `mods/coordinator-board/main.js` if the Hermes path differs.
@@ -117,7 +117,7 @@ Install by copying `coordinator-skill/` to the Hermes skills directory as `herdr
 - Mods:
   - `coordinator-explorer`: project folders, worker tree, `+` folder picker.
   - `coordinator-tabbar`: active tab only, window controls.
-  - `coordinator-board`: per-project board, FULL modal, live Ringkasan.
+  - `coordinator-board`: global board, full-modal icon, Selesai tab, live Ringkasan.
   - `coordinator-agents`: clone of shipped `agents`; kept for the `ctrl-shift-j` jumper. Its local `activeSpace` filter exists but the layout no longer mounts it in the sidebar.
   - `coordinator-spaces`, `coordinator-topbar`, `coordinator-pane`: cloned shipped mods; topbar update checker disabled.
 - Shipped dependencies: `mods/workspace-chrome/` and `mods/files/` icons and `mods/pane/` pane icons must exist in the Herdr home. They ship with Herdr 0.1.21.
@@ -129,8 +129,8 @@ Install by copying `coordinator-skill/` to the Hermes skills directory as `herdr
 - `herdr-app.exe` has a RUNASADMIN compatibility flag on this machine; prefix CLI calls with `__COMPAT_LAYER=RunAsInvoker`.
 - `coordinator-tabbar` hides other tabs by design; use the explorer or jumper to reach them.
 - Do not install the Claude Code inbox plugin for this layout.
-- `active` in `coordinator-projects.json` is the selected project; the board picks `coordinator-boards/<active-id>.json`, so switching folders never leaks another project's inbox.
-- `FULL` opens a dialog copy of `coordinator-board`; closing it uses `overlay.close` and the sidebar board stays in sync.
+- The board is global by design: `coordinator-board.json` holds Inbox, Selesai, Ringkasan, PR, Issue and Kanban across projects; each item names its project. Explorer still tracks the active project for the coordinator.
+- The board full-modal icon opens a dialog copy; closing it uses `overlay.close` and the sidebar board stays in sync.
 - Herdr 0.1.21 was used for verification. If Herdr upgrades shipped mods, re-clone `agents`/`spaces`/`pane` and reapply local mods.
 - The preview screenshot is full-window, not the upstream 480x294 crop.
 
@@ -138,8 +138,8 @@ Install by copying `coordinator-skill/` to the Hermes skills directory as `herdr
 
 - `herdr-app check` passes on `coordinator-explorer`, `coordinator-tabbar`, `coordinator-board`, `coordinator-agents`, `coordinator-spaces`, `coordinator-topbar`, `coordinator-pane`.
 - `herdr-app do layout.switch --name coordinator` succeeds and `herdr-app status` reports `errors: []`.
-- Left shows `EXPLORER` with `+` and project folders; center has one tab label with window controls; right shows `BOARD` with `FULL`.
-- Clicking `+` adds a folder; switching projects changes the board project and inbox per project.
-- A permission item in `coordinator-boards/demo-izin.json` appears in the Demo Izin board and in the `FULL` dialog.
+- Left shows `EXPLORER` with `+` and project folders; center has one tab label with window controls; right shows `BOARD` with global tabs.
+- Clicking `+` adds a folder; switching projects leaves the global board intact.
+- A permission item in the global board (project demo-izin, address t3d) appears in Inbox and in the full dialog; clicking it focuses worker-demo-izin.
 - `Ringkasan` shows Herdr, Hermes and 9Router numbers.
 - `ctrl-shift-j` opens the jumper, `ctrl-shift-m` toggles the board, `ctrl-shift-h` returns to `main`.

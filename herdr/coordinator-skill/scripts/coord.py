@@ -42,15 +42,12 @@ def find_project(projects, pid):
 
 
 def sync_board(projects):
-    project = find_project(projects, projects.get("active"))
-    if not project:
-        return
-    path = board_path(project.get("id"))
-    board = load(path, {})
-    board["project"] = project.get("name", project.get("id"))
-    board["workers"] = {"active": len(project.get("workers", [])), "max": MAX_WORKERS}
+    board = load(BOARD, {})
+    total = sum(len(p.get("workers", [])) for p in projects.get("projects", []))
+    board["project"] = "Semua Project"
+    board["workers"] = {"active": total, "max": MAX_WORKERS}
     board["updatedAt"] = now()
-    save(path, board)
+    save(BOARD, board)
 
 
 def main():
@@ -87,7 +84,7 @@ def main():
 
     projects = load(PROJECTS, {"active": None, "projects": []})
     if args.cmd == "state":
-        print(json.dumps({"projects": projects, "board": load(board_path(projects.get("active")), {})}, ensure_ascii=False, indent=2))
+        print(json.dumps({"projects": projects, "board": load(BOARD, {})}, ensure_ascii=False, indent=2))
         return
 
     if args.cmd == "add-project":

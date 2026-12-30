@@ -1,4 +1,4 @@
-import { View, div } from "gpui-kit";
+import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { readTextFile, appHome, theme, run, window, checking, props, openOverlay, closeOverlay, exec, spaces, agents } from "herdr";
 
@@ -9,12 +9,14 @@ const EMPTY = {
   prs: { review: 0, items: [] },
   issues: { open: 0, items: [] },
   kanban: [],
+  done: [],
   summaries: [],
   updatedAt: "",
 };
 
 const TABS = [
   ["inbox", "Inbox"],
+  ["done", "Selesai"],
   ["summaries", "Ringkasan"],
   ["prs", "PR"],
   ["issues", "Issue"],
@@ -63,21 +65,20 @@ export default class CoordinatorBoard extends View {
     cx.spawn(async (cx) => {
       try {
         const projects = await readJson(projectsPath(), { active: null, projects: [] });
-        const list = Array.isArray(projects.projects) ? projects.projects : [];
-        const active = list.find((p) => p.id === projects.active) || list.find((p) => p.name === projects.active) || null;
         this.projects = projects;
-        const board = active
-          ? await readJson(boardPath(active.id), {})
-          : await readJson(legacyBoardPath(), {});
-        this.hasBoard = Boolean(board && (board.project || board.inbox || board.summaries));
+        const board = await readJson(legacyBoardPath(), {});
+        this.hasBoard = Boolean(board && (board.project || board.inbox || board.done || board.summaries));
+        const list = Array.isArray(projects.projects) ? projects.projects : [];
+        const totalWorkers = list.reduce((n, p) => n + (Array.isArray(p.workers) ? p.workers.length : 0), 0);
         this.data = {
           ...EMPTY,
           ...board,
-          project: active?.name ?? active?.id ?? board.project ?? "-",
+          done: Array.isArray(board.done) ? board.done : [],
+          project: board.project ?? "Semua Project",
           workers: {
             ...EMPTY.workers,
             ...(board.workers ?? {}),
-            active: active && Array.isArray(active.workers) ? active.workers.length : (board.workers?.active ?? 0),
+            active: totalWorkers,
             max: 20,
           },
           prs: { ...EMPTY.prs, ...(board.prs ?? {}) },
@@ -125,6 +126,7 @@ export default class CoordinatorBoard extends View {
       .text_color(on ? t.foreground : t.muted)
       .bg(on ? t.selected : t.chrome)
       .hover((s) => s.bg(on ? t.selected : t.hover))
+      .cursor_pointer()
       .on_click((_e, cx) => {
         this.tab = name;
         cx.notify();
@@ -143,7 +145,7 @@ export default class CoordinatorBoard extends View {
       .bg(t.surface)
       .border(1)
       .border_color(t.border)
-      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).on_click(() => run("pane.focus", { terminal: address })))
+      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("pane.focus", { terminal: address })))
       .child(div().text_size(full ? 13.5 : 12).text_color(t.foreground).child(title))
       .when(detail, (el) => el.child(div().text_size(full ? 12.5 : 11.5).text_color(t.muted).child(detail)));
   }
@@ -197,8 +199,9 @@ export default class CoordinatorBoard extends View {
       nodes.push(this.card(t, "9ROUTER", ["memuat..."], full));
     }
     nodes.push(this.card(t, "PROJECT", [
-      `${this.data.project ?? "-"} · ${this.data.workers?.active ?? 0}/${this.data.workers?.max ?? 20} worker`,
-      `inbox ${Array.isArray(this.data.inbox) ? this.data.inbox.length : 0} · terakhir ${this.data.updatedAt || "-"}`,
+      `${(this.projects.projects ?? []).length} projects · ${this.data.workers?.active ?? 0} worker total`,
+      `project aktif: ${this.projects.active ?? "-"} · max 20 worker/project`,
+      `inbox ${Array.isArray(this.data.inbox) ? this.data.inbox.length : 0} · selesai ${Array.isArray(this.data.done) ? this.data.done.length : 0}`,
     ], full));
     return nodes;
   }
@@ -206,14 +209,34 @@ export default class CoordinatorBoard extends View {
   content(t, full) {
     const d = this.data;
     const inbox = Array.isArray(d.inbox) ? d.inbox : [];
+    const done = Array.isArray(d.done) ? d.done : [];
     const summaries = Array.isArray(d.summaries) ? d.summaries : [];
     const prs = d.prs ?? EMPTY.prs;
     const issues = d.issues ?? EMPTY.issues;
     const kanban = Array.isArray(d.kanban) ? d.kanban : [];
     if (this.tab === "inbox") {
       return inbox.length
-        ? inbox.map((item, i) => this.row(t, `inbox-${i}`, item.worker ? `${item.worker}${item.kind ? ` · ${item.kind}` : ""}` : (item.title ?? "Inbox"), item.text ?? item.detail ?? "", item.address, full))
+        ? inbox.map((item, i) => this.row(
+          t,
+          `inbox-${i}`,
+          `${item.project ? `${item.project} · ` : ""}${item.worker ? `${item.worker}${item.kind ? ` · ${item.kind}` : ""}` : (item.title ?? "Inbox")}`,
+          item.text ?? item.detail ?? "",
+          item.address,
+          full,
+        ))
         : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child("Tidak ada yang perlu dijawab.")];
+    }
+    if (this.tab === "done") {
+      return done.length
+        ? done.map((item, i) => this.row(
+          t,
+          `done-${i}`,
+          `${item.project ? `${item.project} · ` : ""}${item.worker ?? item.title ?? "Selesai"}`,
+          item.text ?? item.detail ?? "",
+          item.address,
+          full,
+        ))
+        : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child("Belum ada pekerjaan selesai.")];
     }
     if (this.tab === "summaries") {
       return this.ringkasan(t, full);
@@ -236,6 +259,7 @@ export default class CoordinatorBoard extends View {
   count(name) {
     const d = this.data;
     if (name === "inbox") return (d.inbox ?? []).length;
+    if (name === "done") return (d.done ?? []).length;
     if (name === "summaries") return 0;
     if (name === "prs") return d.prs?.review ?? (d.prs?.items?.length ?? 0);
     if (name === "issues") return d.issues?.open ?? (d.issues?.items?.length ?? 0);
@@ -255,9 +279,9 @@ export default class CoordinatorBoard extends View {
       return v_flex().size_full().bg(t.popover).p(18).gap(10)
         .child(h_flex().flex_none().gap(8).items_center()
           .child(div().text_size(14).font_semibold().text_color(t.foreground).child(`BOARD · ${d.project ?? "-"}`))
-          .child(div().text_size(11.5).text_color(t.muted).child(`${active}/${max} worker`))
+          .child(div().text_size(11.5).text_color(t.muted).child(`${active} worker`))
           .child(div().flex_1())
-          .child(h_flex().id("board-close").px(10).py(5).rounded(6).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).on_click(() => closeOverlay(props().overlay)).child(div().text_size(12).text_color(t.foreground).child("Tutup"))))
+          .child(h_flex().id("board-close").px(10).py(5).rounded(6).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => closeOverlay(props().overlay)).child(div().text_size(12).text_color(t.foreground).child("Tutup"))))
         .child(h_flex().flex_none().gap(6).children(tabs))
         .child(v_flex().flex_1().gap(8).overflow_y_scrollbar().children(this.content(t, true)));
     }
@@ -266,8 +290,8 @@ export default class CoordinatorBoard extends View {
       .child(h_flex().flex_none().items_center().gap(8)
         .child(div().text_size(11.5).font_semibold().text_color(t.dim).child("BOARD"))
         .child(div().flex_1())
-        .child(div().text_size(11.5).text_color(t.muted).child(`${active}/${max} worker`))
-        .child(h_flex().id("board-full").px(7).py(3).rounded(5).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).on_click((e, cx) => this.openFull(e, cx)).child(div().text_size(10.5).text_color(t.muted).child("FULL"))))
+        .child(div().text_size(11.5).text_color(t.muted).child(`${active} worker`))
+        .child(h_flex().id("board-full").size(24).items_center().justify_center().rounded(5).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Buka board layar penuh").on_click((e, cx) => this.openFull(e, cx)).child(svg("mods/workspace-chrome/panel-right.svg").size(13).text_color(t.muted))))
       .child(h_flex().flex_none().items_center().gap(8)
         .child(div().text_size(13).font_semibold().text_color(t.foreground).child(d.project ?? "-"))
         .child(div().flex_1())

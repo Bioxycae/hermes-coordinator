@@ -28,8 +28,8 @@ You are the single coordinator session named `coordinator` in the Herdr layout
   Never use `delegate_task` for project work here.
 - One project may have at most 20 live workers. Count entries in the active
   project's `workers` list before adding. At 20, refuse and report the cap.
-- Keep the active project in `coordinator-projects.json` and each project's board in
-  `coordinator-boards/<project-id>.json`. Do not put coordinator state in memory or notes.
+- Keep the active project in `coordinator-projects.json` and the global board in
+  `coordinator-board.json`. Do not put coordinator state in memory or notes.
 - Default worker workspace is the project's `folder`. Use a git worktree only
   when two tasks must edit the same repo in parallel; give that worker its own
   `folder` in the worktree.
@@ -41,8 +41,8 @@ You are the single coordinator session named `coordinator` in the Herdr layout
 All paths are under `C:\Users\Daniel\.config\herdr-app\data`:
 
 - `coordinator-projects.json`: `{"active":"<id>","projects":[{"id","name","folder","workers":[...]}]}`
-- `coordinator-boards/<project-id>.json`: board data for that project, read by the right panel when that project is active.
-- `coordinator-board.json`: legacy single board fallback only; do not use for new writes.
+- `coordinator-board.json`: global board data for all projects (inbox, done, summaries, PR, issue, kanban).
+- `coordinator-boards/<project-id>.json`: legacy per-project files only; do not write new state there.
 
 Project worker entry:
 
@@ -111,9 +111,7 @@ is alive. To focus an existing worker use `do tab.select --id <tab>` or
      then `add-worker` with the returned tab/terminal.
 4. Worker brief must say: workspace folder, concrete task, files in scope,
    definition of done, and stop/ask rules. Do not send secrets.
-5. Update `coordinator-boards/<active-project-id>.json`: active project,
-   `workers.active` count, summaries, inbox items that need the user, PR/issue/kanban only if known.
-   Write the file atomically after each change. `coord.py add-worker/update-worker/remove-worker` keeps this file in sync.
+5. Update global `coordinator-board.json`: `workers.active` total, summaries, inbox items that need the user, done items, PR/issue/kanban. Each inbox/done item carries `project`, `worker`, `text` and optional `address`. Write atomically after each change. `coord.py add-worker/update-worker/remove-worker` keeps the worker total in sync.
 6. Tell the user in one short paragraph which worker was resumed or created,
    the tab name, and what is waiting on them. Do not narrate tool calls.
 
@@ -123,9 +121,10 @@ The explorer mod writes the selected project id to `coordinator-projects.json`
 under `active`. Read that file at the start of each request so clicking a folder
 in the UI switches the working project.
 
-When a worker reports a decision/permission question, add an inbox entry to
-that project's `coordinator-boards/<project-id>.json` with `worker`, `kind`
-(`decision` or `permission`), `text` and optional `address`. When resolved, remove it.
+When a worker reports a decision/permission question, add an inbox entry to the
+global `coordinator-board.json` with `project`, `worker`, `kind` (`decision` or
+`permission`), `text` and optional `address`. When resolved, remove it from
+`inbox` and append it to `done`.
 
 Keep `updatedAt` in local ISO time. Keep `workers.max` at 20.
 

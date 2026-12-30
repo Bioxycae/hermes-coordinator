@@ -5,6 +5,7 @@ import { spaces, theme, focused, window, run } from "herdr";
 export default class CoordinatorTabBar extends View {
   shellButton(t, id, icon, action) {
     return h_flex().id(id).size(28).items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover))
+      .cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(action)
       .child(svg(`mods/workspace-chrome/${icon}.svg`).size(13).text_color(t.muted));
