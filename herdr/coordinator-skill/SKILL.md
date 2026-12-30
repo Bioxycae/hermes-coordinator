@@ -50,7 +50,7 @@ All paths are under `C:\Users\Daniel\.config\herdr-app\data`:
 Project worker entry:
 
 ```json
-{"name":"worker-<project>-<slug>","session":"worker-<project>-<slug>","status":"working","tab":"tb...","terminal":"t...","folder":"D:\\path","note":"short task"}
+{"name":"worker-<project>-<slug>","session":"worker-<project>-<slug>","sessionId":"local-...","status":"working","tab":"tb...","terminal":"t...","folder":"D:\\path","note":"short task"}
 ```
 
 Board data:
@@ -127,7 +127,11 @@ Clicking a folder selects it; clicking a worker focuses its tab; the top-bar
 `coordinator` pill returns to the coordinator tab. Read `coordinator-projects.json`
 at the start of each request so clicking a folder in the UI switches the working
 project. The right board shows only the active project's `Perlu Izin` and
-`Selesai`; top-bar Inbox, Ringkasan, PR, Issue and Kanban open global modals.
+`Selesai`; those two are inline per-project lists, not modals. Top-bar Inbox,
+Ringkasan, PR, Issue and Kanban open the global modals. A new approval does not
+auto-open a dialog: it adds an item to the active project's `Perlu Izin` (and the
+global Inbox count) until answered. Clicking that item focuses the worker tab;
+the real session tab lives under its folder in the left explorer.
 
 Permissions are live from Hermes, not hand-written state. The enabled plugin
 `herdr-approvals` listens to `on_human_input_request` / `on_human_input_resolved`
@@ -141,9 +145,35 @@ are not tool approvals can still use the global `coordinator-board.json` inbox.
 Worker entries should include `terminal` plus `sessionId` (Hermes `local-...` id)
 so approvals map to the right worker; mapping falls back to the project folder.
 
+## Loose chats and closing sessions
+
+- Plain chats with no project live in `coordinator-projects.json` under `chats`
+  (name, session, tab, terminal, folder, status, note). Use the explorer's
+  `CHAT BIASA` section; never put them under a project folder. The default
+  workspace is the Hermes folder `D:/Main/Documents/Agent/Hermes` unless the user
+  names another folder. Manage them with `coord.py add-chat`, `update-chat`,
+  `remove-chat`. When the user asks the coordinator to open a loose chat or
+  resume `main-config`, create/resume its Herdr tab with `focus: false`, then
+  `add-chat` (or `update-chat` with the new tab/terminal).
+- Manual close: every worker row and loose-chat row in EXPLORER has an X button.
+  It runs `tab.close --id <tab> --confirmed true` and removes that entry from
+  `coordinator-projects.json`. Clicking a row still focuses the tab with
+  `pane.focus`; the top-bar `coordinator` pill returns to the coordinator.
+- Auto-close on completion: when a worker finishes and its result is delivered,
+  append the done item to `coordinator-board.json` (omit `address` once closed),
+  close its tab with `tab.close --id <tab> --confirmed true`, then run
+  `coord.py remove-worker <project> <name>`. For a loose chat whose task is
+  finished, close its tab and run `coord.py remove-chat <name>`. Keep the session
+  alive while a permission or decision is still pending; auto-close only after
+  the final answer is delivered. The folder list stays clean without deleting
+  project folders or done history.
+
+Mod-level causes of UI symptoms (folder click reverting to the old project, collapsed sidebar showing clipped labels, missing file APIs) are documented in the related `herdr-harness` skill under mod authoring. In short: `writeTextFile(path, text, null)` needs the third argument, `readdir` comes from `fs/promises`, and sidebars at width < 160 render a compact icon rail.
+
 Keep `updatedAt` in local ISO time. Keep `workers.max` at 20.
 
 ## Related
 
-- `herdr-harness` for Herdr CLI/API details and pitfalls.
+- Public layout package: `https://github.com/Bioxycae/hermes-coordinator` (layout title `Hermes Coordinator`, folder `herdr/`).
+- `herdr-harness` for Herdr CLI/API details, pitfalls, and the mod-authoring reference.
 - `hermes-agent` for Hermes CLI flags and session behavior.

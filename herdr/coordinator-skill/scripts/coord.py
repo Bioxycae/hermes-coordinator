@@ -69,6 +69,7 @@ def main():
     p.add_argument("--folder", default="")
     p.add_argument("--status", default="working")
     p.add_argument("--note", default="")
+    p.add_argument("--session-id", default="")
     p = sub.add_parser("update-worker")
     p.add_argument("project")
     p.add_argument("name")
@@ -77,8 +78,26 @@ def main():
     p.add_argument("--terminal", default=None)
     p.add_argument("--folder", default=None)
     p.add_argument("--note", default=None)
+    p.add_argument("--session-id", default=None)
     p = sub.add_parser("remove-worker")
     p.add_argument("project")
+    p.add_argument("name")
+    p = sub.add_parser("add-chat")
+    p.add_argument("name")
+    p.add_argument("--session", default="")
+    p.add_argument("--tab", default="")
+    p.add_argument("--terminal", default="")
+    p.add_argument("--folder", default="")
+    p.add_argument("--status", default="idle")
+    p.add_argument("--note", default="")
+    p = sub.add_parser("update-chat")
+    p.add_argument("name")
+    p.add_argument("--status", default=None)
+    p.add_argument("--tab", default=None)
+    p.add_argument("--terminal", default=None)
+    p.add_argument("--folder", default=None)
+    p.add_argument("--note", default=None)
+    p = sub.add_parser("remove-chat")
     p.add_argument("name")
     args = parser.parse_args()
 
@@ -111,6 +130,30 @@ def main():
         print(args.id)
         return
 
+    if args.cmd in {"add-chat", "update-chat", "remove-chat"}:
+        chats = projects.setdefault("chats", [])
+        if args.cmd == "remove-chat":
+            projects["chats"] = [c for c in chats if c.get("name") != args.name]
+            save(PROJECTS, projects)
+            print(args.name)
+            return
+        entry = next((c for c in chats if c.get("name") == args.name), None)
+        if args.cmd == "update-chat" and not entry:
+            print(f"unknown chat: {args.name}", file=sys.stderr)
+            sys.exit(1)
+        if entry is None:
+            entry = {"name": args.name}
+            chats.append(entry)
+        fields = ("session", "tab", "terminal", "folder", "status", "note") if args.cmd == "add-chat" else ("status", "tab", "terminal", "folder", "note")
+        for key in fields:
+            value = getattr(args, key)
+            if value is not None:
+                entry[key] = value
+        entry["updatedAt"] = now()
+        save(PROJECTS, projects)
+        print(json.dumps(entry, ensure_ascii=False))
+        return
+
     project = find_project(projects, args.project)
     if not project:
         print(f"unknown project: {args.project}", file=sys.stderr)
@@ -126,6 +169,8 @@ def main():
             entry = {"name": args.name}
             workers.append(entry)
         entry.update({"session": args.session, "status": args.status, "tab": args.tab, "terminal": args.terminal, "folder": args.folder or project.get("folder", ""), "note": args.note, "updatedAt": now()})
+        if args.session_id:
+            entry["sessionId"] = args.session_id
         save(PROJECTS, projects)
         sync_board(projects)
         print(json.dumps(entry, ensure_ascii=False))
@@ -136,10 +181,10 @@ def main():
         if not entry:
             print(f"unknown worker: {args.name}", file=sys.stderr)
             sys.exit(1)
-        for key in ("status", "tab", "terminal", "folder", "note"):
+        for key in ("status", "tab", "terminal", "folder", "note", "session_id"):
             value = getattr(args, key)
             if value is not None:
-                entry[key] = value
+                entry["sessionId" if key == "session_id" else key] = value
         entry["updatedAt"] = now()
         save(PROJECTS, projects)
         sync_board(projects)

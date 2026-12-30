@@ -12,7 +12,7 @@ const findNode = (node, id) => {
   return null;
 };
 const narrow = () => (findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
-const EMPTY = { active: null, projects: [], collapsed: [] };
+const EMPTY = { active: null, projects: [], chats: [], collapsed: [] };
 const norm = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 const projectsPath = () => `${appHome().replace(/\\/g, "/")}/data/coordinator-projects.json`;
 const approvalsPath = () => `${appHome().replace(/\\/g, "/")}/data/approvals`;
@@ -103,6 +103,37 @@ export default class CoordinatorExplorer extends View {
     cx.notify();
   }
 
+  toggleChats(cx) {
+    if (this.collapsed.has("__chats__")) this.collapsed.delete("__chats__");
+    else this.collapsed.add("__chats__");
+    this.persist(cx);
+    cx.notify();
+  }
+
+  closeWorker(project, worker, cx) {
+    if (worker.tab) run("tab.close", { id: worker.tab, confirmed: true });
+    const projects = (this.data.projects ?? []).map((p) => p.id === project.id
+      ? { ...p, workers: (p.workers ?? []).filter((w) => w.name !== worker.name) }
+      : p);
+    this.data = { ...this.data, projects };
+    this.persist(cx);
+    cx.notify();
+  }
+
+  closeChat(chat, cx) {
+    if (chat.tab) run("tab.close", { id: chat.tab, confirmed: true });
+    const chats = (this.data.chats ?? []).filter((c) => c.name !== chat.name);
+    this.data = { ...this.data, chats };
+    this.persist(cx);
+    cx.notify();
+  }
+
+  closeButton(t, id, onClose) {
+    return h_flex().id(id).size(18).flex_none().items_center().justify_center().rounded(4).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Tutup sesi")
+      .on_click((e, cx) => { cx.stop_propagation(); onClose(cx); })
+      .child(svg("mods/workspace-chrome/x.svg").size(9).text_color(t.dim));
+  }
+
   pickProject(cx) {
     cx.spawn(async (cx) => {
       try {
@@ -181,7 +212,8 @@ export default class CoordinatorExplorer extends View {
       .when(active, (el) => el.bg(t.selected))
       .when(clickable, (el) => el.hover((s) => s.bg(active ? t.selected : t.hover)).cursor_pointer().on_click((_e, cx) => { run("pane.focus", { terminal: address }); cx.notify(); }))
       .child(svg("mods/workspace-chrome/terminal.svg").size(12).text_color(iconColor))
-      .child(div().flex_1().text_size(12).text_color(active ? t.foreground : clickable ? t.muted : t.dim).truncate().child(worker.name ?? "worker"));
+      .child(div().flex_1().text_size(12).text_color(active ? t.foreground : clickable ? t.muted : t.dim).truncate().child(worker.name ?? "worker"))
+      .child(this.closeButton(t, `worker-close-${project.id}-${index}`, (cx) => this.closeWorker(project, worker, cx)));
   }
 
   renderRail(t, cx) {
@@ -206,10 +238,33 @@ export default class CoordinatorExplorer extends View {
       ));
   }
 
+  chatRow(t, chat, index) {
+    const address = chat.terminal ?? chat.address ?? null;
+    const clickable = Boolean(address);
+    const active = address && focused()?.terminal === address;
+    const status = chat.status ?? "idle";
+    const iconColor = status === "blocked" ? t.blocked : status === "working" ? t.working : status === "done" ? t.done : (active ? t.foreground : t.muted);
+    return h_flex()
+      .id(`chat-${index}`)
+      .flex_none()
+      .h(26)
+      .gap(6)
+      .px(8)
+      .rounded(5)
+      .items_center()
+      .when(active, (el) => el.bg(t.selected))
+      .when(clickable, (el) => el.hover((s) => s.bg(active ? t.selected : t.hover)).cursor_pointer().on_click((_e, cx) => { run("pane.focus", { terminal: address }); cx.notify(); }))
+      .child(svg("mods/workspace-chrome/terminal.svg").size(12).text_color(iconColor))
+      .child(div().flex_1().text_size(12).text_color(active ? t.foreground : clickable ? t.muted : t.dim).truncate().child(chat.name ?? "chat"))
+      .child(this.closeButton(t, `chat-close-${index}`, (cx) => this.closeChat(chat, cx)));
+  }
+
   render(cx) {
     const t = theme();
     if (narrow()) return this.renderRail(t, cx);
     const projects = this.data.projects ?? [];
+    const chats = Array.isArray(this.data.chats) ? this.data.chats : [];
+    const chatsOpen = !this.collapsed.has("__chats__");
     const rows = [];
     for (const project of projects) {
       rows.push(this.projectRow(t, project, cx));
@@ -220,6 +275,21 @@ export default class CoordinatorExplorer extends View {
         } else {
           rows.push(h_flex().flex_none().h(24).ml(24).items_center().child(div().text_size(11.5).text_color(t.dim).child("Belum ada worker")));
         }
+      }
+    }
+    rows.push(h_flex().flex_none().px(6).py(3).child(div().flex_1().h(1).bg(t.border)));
+    rows.push(h_flex().id("chats-header").flex_none().h(28).px(6).gap(5).items_center().rounded(6)
+      .hover((s) => s.bg(t.hover))
+      .cursor_pointer()
+      .on_click((_e, cx) => this.toggleChats(cx))
+      .child(h_flex().id("chats-toggle").size(18).items_center().justify_center().rounded(4).child(svg(`mods/workspace-chrome/chevron-${chatsOpen ? "down" : "right"}.svg`).size(10).text_color(t.dim)))
+      .child(div().flex_1().text_size(11).font_semibold().text_color(t.dim).child("CHAT BIASA"))
+      .when(chats.length > 0, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(String(chats.length)))));
+    if (chatsOpen) {
+      if (chats.length) {
+        chats.forEach((chat, i) => rows.push(this.chatRow(t, chat, i)));
+      } else {
+        rows.push(h_flex().flex_none().h(24).ml(24).items_center().child(div().text_size(11.5).text_color(t.dim).child("Belum ada chat")));
       }
     }
     return v_flex()
