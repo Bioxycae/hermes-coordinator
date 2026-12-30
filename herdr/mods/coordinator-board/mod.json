@@ -1,4 +1,9 @@
 {
   "place": "none",
-  "title": "Coordinator board"
+  "title": "Coordinator board",
+  "overlay": {
+    "kind": "dialog",
+    "width": 920,
+    "height": 700
+  }
 }

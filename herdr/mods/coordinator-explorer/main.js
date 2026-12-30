@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { readTextFile, writeTextFile, appHome, theme, run, window, checking } from "herdr";
+import { readTextFile, writeTextFile, pickFolder, appHome, theme, run, window, checking } from "herdr";
 
 const EMPTY = { active: null, projects: [] };
 const projectsPath = () => `${appHome().replace(/\\/g, "/")}/data/coordinator-projects.json`;
@@ -48,6 +48,32 @@ export default class CoordinatorExplorer extends View {
         await writeTextFile(projectsPath(), next);
       } catch (_e) {
         // Keep the click responsive; the next poll will report a write problem.
+      }
+    });
+  }
+
+  pickProject(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const picked = await pickFolder({ prompt: "Pilih folder project" });
+        if (!picked) return;
+        const folder = String(picked).replace(/\\/g, "/").replace(/\/+$/, "");
+        const name = folder.split("/").filter(Boolean).pop() || "project";
+        let id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
+        let projects = Array.isArray(this.data.projects) ? [...this.data.projects] : [];
+        let existing = projects.find((p) => String(p.folder ?? "").replace(/\\/g, "/").replace(/\/+$/, "") === folder);
+        if (!existing) {
+          const base = id;
+          let n = 2;
+          while (projects.some((p) => p.id === id)) id = `${base}-${n++}`;
+          existing = { id, name, folder, workers: [] };
+          projects.push(existing);
+        }
+        this.data = { ...this.data, active: existing.id, projects };
+        await writeTextFile(projectsPath(), JSON.stringify(this.data, null, 2));
+        cx.notify();
+      } catch (_e) {
+        // Picker cancelled or write failed; leave the current project alone.
       }
     });
   }
@@ -111,6 +137,7 @@ export default class CoordinatorExplorer extends View {
         h_flex().flex_none().h(35).px(10).items_center().gap(6)
           .child(div().text_size(11.5).font_semibold().text_color(t.dim).child("EXPLORER"))
           .child(div().flex_1())
+          .child(h_flex().id("explorer-add").size(24).items_center().justify_center().rounded(5).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.pickProject(cx)).child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.muted)))
           .child(div().text_size(10.5).text_color(t.dim).child(`${projects.length}`))
       )
       .child(
