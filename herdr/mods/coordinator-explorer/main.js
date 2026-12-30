@@ -110,7 +110,7 @@ export default class CoordinatorExplorer extends View {
       .px(8)
       .rounded(5)
       .items_center()
-      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("pane.focus", { terminal: address })))
+      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("terminal.peek", { terminal: address })))
       .child(div().size(6).rounded(3).bg(STATUS_COLOR(t, worker.status)))
       .child(div().flex_1().text_size(12).text_color(clickable ? t.muted : t.dim).truncate().child(worker.name ?? "worker"));
   }

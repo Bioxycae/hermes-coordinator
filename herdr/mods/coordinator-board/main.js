@@ -48,6 +48,9 @@ export default class CoordinatorBoard extends View {
     this.projects = { active: null, projects: [] };
     this.hasBoard = true;
     this.tab = props()?.tab ?? "inbox";
+    this.sideTab = "inbox";
+    this.active = null;
+    this.activeWorkers = 0;
     this.stats = null;
     this.error = null;
     this.statsError = null;
@@ -69,6 +72,9 @@ export default class CoordinatorBoard extends View {
         const board = await readJson(legacyBoardPath(), {});
         this.hasBoard = Boolean(board && (board.project || board.inbox || board.done || board.summaries));
         const list = Array.isArray(projects.projects) ? projects.projects : [];
+        const active = list.find((p) => p.id === projects.active) || list.find((p) => p.name === projects.active) || null;
+        this.active = active;
+        this.activeWorkers = Array.isArray(active?.workers) ? active.workers.length : 0;
         const totalWorkers = list.reduce((n, p) => n + (Array.isArray(p.workers) ? p.workers.length : 0), 0);
         this.data = {
           ...EMPTY,
@@ -145,7 +151,7 @@ export default class CoordinatorBoard extends View {
       .bg(t.surface)
       .border(1)
       .border_color(t.border)
-      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("pane.focus", { terminal: address })))
+      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("terminal.peek", { terminal: address })))
       .child(div().text_size(full ? 13.5 : 12).text_color(t.foreground).child(title))
       .when(detail, (el) => el.child(div().text_size(full ? 12.5 : 11.5).text_color(t.muted).child(detail)));
   }
@@ -206,15 +212,24 @@ export default class CoordinatorBoard extends View {
     return nodes;
   }
 
-  content(t, full) {
+  matchesActive(item) {
+    const id = String(this.active?.id ?? this.projects?.active ?? "").toLowerCase();
+    const name = String(this.active?.name ?? "").toLowerCase();
+    const project = String(item?.project ?? "").toLowerCase();
+    return Boolean(project) && (project === id || project === name);
+  }
+
+  content(t, full, tabName = this.tab) {
     const d = this.data;
-    const inbox = Array.isArray(d.inbox) ? d.inbox : [];
-    const done = Array.isArray(d.done) ? d.done : [];
+    const inboxAll = Array.isArray(d.inbox) ? d.inbox : [];
+    const doneAll = Array.isArray(d.done) ? d.done : [];
+    const inbox = full ? inboxAll : inboxAll.filter((item) => this.matchesActive(item));
+    const done = full ? doneAll : doneAll.filter((item) => this.matchesActive(item));
     const summaries = Array.isArray(d.summaries) ? d.summaries : [];
     const prs = d.prs ?? EMPTY.prs;
     const issues = d.issues ?? EMPTY.issues;
     const kanban = Array.isArray(d.kanban) ? d.kanban : [];
-    if (this.tab === "inbox") {
+    if (tabName === "inbox") {
       return inbox.length
         ? inbox.map((item, i) => this.row(
           t,
@@ -226,7 +241,7 @@ export default class CoordinatorBoard extends View {
         ))
         : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child("Tidak ada yang perlu dijawab.")];
     }
-    if (this.tab === "done") {
+    if (tabName === "done") {
       return done.length
         ? done.map((item, i) => this.row(
           t,
@@ -238,15 +253,15 @@ export default class CoordinatorBoard extends View {
         ))
         : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child("Belum ada pekerjaan selesai.")];
     }
-    if (this.tab === "summaries") {
+    if (tabName === "summaries") {
       return this.ringkasan(t, full);
     }
-    if (this.tab === "prs") {
+    if (tabName === "prs") {
       return (prs.items ?? []).length
         ? prs.items.map((item, i) => this.row(t, `pr-${i}`, item.title ?? item.id ?? "PR", item.state ?? item.detail ?? "", item.address, full))
         : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child(prs.review ? `${prs.review} PR perlu review.` : "Belum ada PR untuk project ini.")];
     }
-    if (this.tab === "issues") {
+    if (tabName === "issues") {
       return (issues.items ?? []).length
         ? issues.items.map((item, i) => this.row(t, `issue-${i}`, item.title ?? item.id ?? "Issue", item.state ?? item.detail ?? "", item.address, full))
         : [div().p(full ? 12 : 8).text_size(full ? 13 : 12).text_color(t.muted).child(issues.open ? `${issues.open} issue terbuka.` : "Belum ada issue untuk project ini.")];
@@ -267,38 +282,60 @@ export default class CoordinatorBoard extends View {
     return 0;
   }
 
+  sideTabButton(t, name, label) {
+    const on = this.sideTab === name;
+    return h_flex()
+      .id(`board-side-tab-${name}`)
+      .px(8)
+      .py(4)
+      .rounded(5)
+      .text_size(11.5)
+      .text_color(on ? t.foreground : t.muted)
+      .bg(on ? t.selected : t.chrome)
+      .hover((s) => s.bg(on ? t.selected : t.hover))
+      .cursor_pointer()
+      .on_click((_e, cx) => {
+        this.sideTab = name;
+        cx.notify();
+      })
+      .child(label);
+  }
+
   render(cx) {
     const t = theme();
     const full = Boolean(props()?.full) || Boolean(props()?.overlay);
     const d = this.data;
-    const active = d.workers?.active ?? 0;
-    const max = d.workers?.max ?? 20;
+    const activeTotal = d.workers?.active ?? 0;
     const tabs = TABS.map(([name, label]) => this.tabButton(t, name, `${label}${this.count(name) ? ` ${this.count(name)}` : ""}`, full));
 
     if (full) {
       return v_flex().size_full().bg(t.popover).p(18).gap(10)
         .child(h_flex().flex_none().gap(8).items_center()
           .child(div().text_size(14).font_semibold().text_color(t.foreground).child(`BOARD · ${d.project ?? "-"}`))
-          .child(div().text_size(11.5).text_color(t.muted).child(`${active} worker`))
+          .child(div().text_size(11.5).text_color(t.muted).child(`${activeTotal} worker`))
           .child(div().flex_1())
           .child(h_flex().id("board-close").px(10).py(5).rounded(6).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => closeOverlay(props().overlay)).child(div().text_size(12).text_color(t.foreground).child("Tutup"))))
         .child(h_flex().flex_none().gap(6).children(tabs))
         .child(v_flex().flex_1().gap(8).overflow_y_scrollbar().children(this.content(t, true)));
     }
 
+    const inboxCount = (d.inbox ?? []).filter((item) => this.matchesActive(item)).length;
+    const doneCount = (d.done ?? []).filter((item) => this.matchesActive(item)).length;
+    const sideTabs = [
+      this.sideTabButton(t, "inbox", `Perlu Izin${inboxCount ? ` ${inboxCount}` : ""}`),
+      this.sideTabButton(t, "done", `Selesai${doneCount ? ` ${doneCount}` : ""}`),
+    ];
     return v_flex().size_full().bg(t.chrome).border_l(1).border_color(t.border).p(10).gap(8)
       .child(h_flex().flex_none().items_center().gap(8)
         .child(div().text_size(11.5).font_semibold().text_color(t.dim).child("BOARD"))
         .child(div().flex_1())
-        .child(div().text_size(11.5).text_color(t.muted).child(`${active} worker`))
-        .child(h_flex().id("board-full").size(24).items_center().justify_center().rounded(5).bg(t.surface).border(1).border_color(t.border).hover((s) => s.bg(t.hover)).cursor_pointer().tooltip("Buka board layar penuh").on_click((e, cx) => this.openFull(e, cx)).child(svg("mods/workspace-chrome/panel-right.svg").size(13).text_color(t.muted))))
+        .child(div().text_size(11.5).text_color(t.muted).child(`${this.activeWorkers}/20 worker`)))
       .child(h_flex().flex_none().items_center().gap(8)
-        .child(div().text_size(13).font_semibold().text_color(t.foreground).child(d.project ?? "-"))
+        .child(div().text_size(13).font_semibold().text_color(t.foreground).child(this.active?.name ?? this.active?.id ?? "-"))
         .child(div().flex_1())
         .when(Boolean(d.updatedAt), (el) => el.child(div().text_size(10.5).text_color(t.dim).child(String(d.updatedAt).slice(11, 16)))))
-      .child(h_flex().flex_none().gap(4).children(tabs))
+      .child(h_flex().flex_none().gap(4).children(sideTabs))
       .when(Boolean(this.error), (el) => el.child(div().text_size(10.5).text_color(t.dim).child("State belum ada / belum valid.")))
-      .when(!this.hasBoard, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("Project ini belum punya data board.")))
-      .child(v_flex().flex_1().gap(6).overflow_y_scrollbar().children(this.content(t, false)));
+      .child(v_flex().flex_1().gap(6).overflow_y_scrollbar().children(this.content(t, false, this.sideTab)));
   }
 }

@@ -33,8 +33,10 @@ You are the single coordinator session named `coordinator` in the Herdr layout
 - Default worker workspace is the project's `folder`. Use a git worktree only
   when two tasks must edit the same repo in parallel; give that worker its own
   `folder` in the worktree.
-- Use the exact `coordinator` tab for conversation with the user. Workers only
-  become visible in the center when you focus their tab.
+- Use the exact `coordinator` tab for conversation with the user. Workers are
+  background tabs: create them with `focus: false` / `--focus false` so the
+  coordinator stays the active tab; reveal a worker with `terminal.peek`,
+  never `pane.focus`.
 
 ## Files
 
@@ -79,7 +81,7 @@ CLI calls with `__COMPAT_LAYER=RunAsInvoker` when running from a normal shell:
 APP="D:/Main/Apps/Herdr/herdr-app/herdr-app.exe"
 __COMPAT_LAYER=RunAsInvoker "$APP" ls
 __COMPAT_LAYER=RunAsInvoker "$APP" status
-__COMPAT_LAYER=RunAsInvoker "$APP" do tab.new --name "worker-..." --folder "D:/path" --argv '["hermes","chat","-c","worker-...","--create-if-missing","-q","<brief>"]'
+__COMPAT_LAYER=RunAsInvoker "$APP" do tab.new --name "worker-..." --folder "D:/path" --focus false --argv '["hermes","chat","-c","worker-...","--create-if-missing","-q","<brief>"]'
 ```
 
 Herdr's `tab.new --task` appends the task to the process argv for this

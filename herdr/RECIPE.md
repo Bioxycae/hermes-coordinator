@@ -2,7 +2,7 @@
 
 ![Akuraja Coordinator](preview.png)
 
-A Herdr layout for one coordinator Hermes session, a project-folder explorer on the left, and a global board on the right. The center shows only the active tab label with no close button; workers are separate Hermes sessions and only appear when focused. The explorer has a `+` folder picker, and the top bar keeps window minimize, maximize and close controls.
+A Herdr layout for one coordinator Hermes session, a project-folder explorer on the left, a per-project approvals board on the right, and global navigation tabs at the top. The center always shows the coordinator; workers are background Hermes sessions revealed with `terminal.peek`. The explorer has a `+` folder picker, and the top bar keeps window minimize, maximize and close controls.
 
 This is a customized build of the [petekp/coordinator](https://github.com/petekp/coordinator) Herdr layout. The visual foundation is theirs; the explorer, single-tab bar, board, live summary, Windows key bindings and disabled update checker are local changes.
 
@@ -15,15 +15,14 @@ This is a customized build of the [petekp/coordinator](https://github.com/petekp
   - 69px footer with Settings and Add machine.
   - No Spaces list and no agent list. One Herdr space holds the coordinator and hidden worker tabs.
 - Center:
-  - `coordinator-tabbar`: 42px bar showing only the active tab name and a status dot, plus window minimize/maximize/close on Windows. No tab close button and no other tab buttons.
-  - The active tab, with pane headers from `coordinator-pane`.
+  - `coordinator-tabbar`: 42px bar showing only the active tab name and a status dot, plus global `Inbox`, `Ringkasan`, `PR`, `Issue`, `Kanban` buttons and window minimize/maximize/close on Windows. No tab close button and no other tab buttons.
+  - The active tab, with pane headers from `coordinator-pane`. The coordinator tab stays active; creating a worker uses `focus: false` and clicking a worker uses `terminal.peek` so the center remains coordinator.
   - Coordinator is a normal Hermes tab named `coordinator`.
 - Right board, 340px:
-  - Header `BOARD`, global worker count, icon button to open the full modal (tooltip: Buka board layar penuh).
-  - Project name `Semua Project` and last update time.
-  - Tabs: `Inbox`, `Selesai`, `Ringkasan`, `PR`, `Issue`, `Kanban`.
-  - The icon button opens a 920x700 modal dialog with the same tabs, larger text, and a `Tutup` button.
-  - Inbox, Selesai and summary rows show project/worker, have a pointer cursor when clickable, and focus the worker terminal when the item has an `address`.
+  - Per active project only: header `BOARD`, `x/20 worker` for that project, project name.
+  - Tabs: `Perlu Izin` and `Selesai`, filtered to items whose `project` matches the active project.
+  - Clicking an item uses `terminal.peek` so the worker is visible without replacing the coordinator tab.
+  - Global `Inbox`, `Ringkasan`, `PR`, `Issue`, `Kanban` open the 920x700 modal from the top bar; the modal also has `Selesai` and `Tutup`.
 - Bottom: Herdr status bar with machine, branch and agent count.
 - `ctrl-shift-j`: opens the agent jumper.
 - `ctrl-shift-m`: hides or shows the board.
@@ -31,8 +30,9 @@ This is a customized build of the [petekp/coordinator](https://github.com/petekp
 
 ## How it behaves
 
-- Explorer reads `data/coordinator-projects.json` every 2 seconds. Clicking a project writes its id to `active`; clicking a worker calls `pane.focus`; `+` calls `pickFolder` and appends the chosen folder.
-- Board reads global `data/coordinator-board.json` every 2 seconds plus `coordinator-projects.json` for project/worker totals. It is global: switching folders does not change Inbox, Selesai, Ringkasan, PR, Issue or Kanban. Items carry a `project` label and optional `address` so a click jumps to the worker session.
+- Explorer reads `data/coordinator-projects.json` every 2 seconds. Clicking a project writes its id to `active`; clicking a worker calls `terminal.peek`; `+` calls `pickFolder` and appends the chosen folder.
+- Top bar buttons open the global `coordinator-board` modal at the requested tab. `tabbar` reads `coordinator-board.json` every 2 seconds for badge counts.
+- Board sidebar reads global `data/coordinator-board.json` every 2 seconds plus `coordinator-projects.json`, filters Inbox/Selesai by the active project, and shows that project's worker count. Global tabs stay global; the sidebar only shows the current project.
 - `Ringkasan` combines live Herdr state (spaces, tabs, agents, active space), Hermes stats (sessions/messages/today from `state.db`), 9Router usage (today plus 7-day from `usageDaily` via SSH to caeserver) and project totals. The helper is `coordinator-skill/scripts/coord_stats.py`; the board runs it every 30 seconds.
 - The 20-worker cap is enforced by `coordinator-skill/scripts/coord.py` (exit 2 for worker 21), not by the layout.
 - No Claude Code inbox plugin is required. No network requests from the topbar: `CHECK_FOR_UPDATES = false`.
@@ -90,7 +90,7 @@ __COMPAT_LAYER=RunAsInvoker "$APP" do tab.new --name coordinator --folder "D:/Ma
 Workers are separate Hermes sessions in their own tabs. Start or resume one with:
 
 ```bash
-__COMPAT_LAYER=RunAsInvoker "$APP" do tab.new --name "worker-<project>-<slug>" --folder "D:/path" --argv '["hermes","chat","-c","worker-<project>-<slug>","--create-if-missing","-q","<brief>"]'
+__COMPAT_LAYER=RunAsInvoker "$APP" do tab.new --name "worker-<project>-<slug>" --folder "D:/path" --focus false --argv '["hermes","chat","-c","worker-<project>-<slug>","--create-if-missing","-q","<brief>"]'
 ```
 
 Herdr's `tab.new --task` appends the task to argv for this launcher and makes Hermes exit with `unrecognized arguments`. Do not use `--task`; use `-q` or `--query-file`. Do not add `--skills` when resuming; Hermes rejects it with `Resume retains gateway session policy`.
@@ -138,8 +138,8 @@ Install by copying `coordinator-skill/` to the Hermes skills directory as `herdr
 
 - `herdr-app check` passes on `coordinator-explorer`, `coordinator-tabbar`, `coordinator-board`, `coordinator-agents`, `coordinator-spaces`, `coordinator-topbar`, `coordinator-pane`.
 - `herdr-app do layout.switch --name coordinator` succeeds and `herdr-app status` reports `errors: []`.
-- Left shows `EXPLORER` with `+` and project folders; center has one tab label with window controls; right shows `BOARD` with global tabs.
-- Clicking `+` adds a folder; switching projects leaves the global board intact.
-- A permission item in the global board (project demo-izin, address t3d) appears in Inbox and in the full dialog; clicking it focuses worker-demo-izin.
+- Left shows `EXPLORER` with `+` and project folders; center has one tab label (coordinator) with window controls; top bar has global `Inbox`, `Ringkasan`, `PR`, `Issue`, `Kanban`; right board shows the active project with `Perlu Izin` and `Selesai`.
+- Clicking `+` adds a folder; switching projects changes the right board to that project while top bar globals stay global.
+- A permission item for project demo-izin appears in Demo Izin's `Perlu Izin` and in the global Inbox modal; clicking it peeks at worker-demo-izin without replacing the coordinator tab.
 - `Ringkasan` shows Herdr, Hermes and 9Router numbers.
 - `ctrl-shift-j` opens the jumper, `ctrl-shift-m` toggles the board, `ctrl-shift-h` returns to `main`.
