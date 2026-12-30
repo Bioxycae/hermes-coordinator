@@ -1,8 +1,10 @@
 import { View, div, svg } from "gpui-kit";
+import { readdir } from "fs/promises";
 import { h_flex } from "gpui-base";
 import { spaces, theme, focused, window, run, readTextFile, appHome, openOverlay, checking } from "herdr";
 
 const boardFile = () => `${appHome().replace(/\\/g, "/")}/data/coordinator-board.json`;
+const approvalsDir = () => `${appHome().replace(/\\/g, "/")}/data/approvals`;
 
 export default class CoordinatorTabBar extends View {
   init(_props, cx) {
@@ -16,8 +18,10 @@ export default class CoordinatorTabBar extends View {
     cx.spawn(async (cx) => {
       try {
         const b = JSON.parse(await readTextFile(boardFile()));
+        let approvals = 0;
+        try { approvals = (await readdir(approvalsDir())).filter((n) => n.endsWith(".json")).length; } catch (_e) {}
         this.counts = {
-          inbox: (b.inbox ?? []).length,
+          inbox: (b.inbox ?? []).length + approvals,
           prs: b.prs?.review ?? (b.prs?.items?.length ?? 0),
           issues: b.issues?.open ?? (b.issues?.items?.length ?? 0),
           kanban: (b.kanban ?? []).length,
@@ -54,11 +58,9 @@ export default class CoordinatorTabBar extends View {
 
   render() {
     const t = theme();
-    const space = spaces().find((s) => s.active) ?? spaces().find((s) => s.id === focused()?.space);
-    const tab = space?.tabs?.find((x) => x.active) ?? space?.tabs?.[0];
-    const name = tab?.name || "coordinator";
-    const status = tab?.status;
-    const dot = status === "working" ? t.working : status === "blocked" ? t.blocked : status === "done" ? t.done : t.dim;
+    const allTabs = spaces().flatMap((s) => s.tabs ?? []);
+    const coordTab = allTabs.find((x) => x.name === "coordinator") ?? null;
+    const dot = coordTab?.status === "blocked" ? t.blocked : coordTab?.status === "working" ? t.working : t.done;
     const isMac = window()?.platform === "macos";
     const c = this.counts ?? {};
     return h_flex()
@@ -70,9 +72,14 @@ export default class CoordinatorTabBar extends View {
       .border_b(1)
       .border_color(t.border)
       .child(div().text_size(11).text_color(t.dim).child(">_"))
-      .child(h_flex().flex_none().gap(6).items_center().px(10).h(27).rounded(6).bg(t.selected)
+      .child(h_flex().id("top-coordinator").flex_none().gap(6).items_center().px(10).h(27).rounded(6).bg(t.selected)
+        .hover((s) => s.bg(t.hover))
+        .cursor_pointer()
+        .tooltip("Kembali ke sesi coordinator")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => { if (coordTab) run("tab.select", { id: coordTab.id }); })
         .child(div().size(6).rounded(3).bg(dot))
-        .child(div().text_size(12.5).text_color(t.foreground).child(name)))
+        .child(div().text_size(12.5).text_color(t.foreground).child("coordinator")))
       .child(div().flex_1())
       .child(this.globalButton(t, "top-inbox", "Inbox", "inbox", c.inbox))
       .child(this.globalButton(t, "top-ringkasan", "Ringkasan", "summaries", 0))

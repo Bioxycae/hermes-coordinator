@@ -1,4 +1,5 @@
 import { View, div, svg } from "gpui-kit";
+import { readdir } from "fs/promises";
 import { v_flex, h_flex } from "gpui-base";
 import { readTextFile, appHome, theme, run, window, checking, props, openOverlay, closeOverlay, exec, spaces, agents } from "herdr";
 
@@ -28,6 +29,30 @@ const dataDir = () => appHome().replace(/\\/g, "/") + "/data";
 const boardPath = (id) => `${dataDir()}/coordinator-boards/${id}.json`;
 const legacyBoardPath = () => `${dataDir()}/coordinator-board.json`;
 const projectsPath = () => `${dataDir()}/coordinator-projects.json`;
+const approvalsPath = () => `${dataDir()}/approvals`;
+const norm = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+const readApprovals = async () => {
+  try {
+    const names = await readdir(approvalsPath());
+    const items = [];
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        const raw = await readTextFile(`${approvalsPath()}/${name}`);
+        const item = JSON.parse(raw || "null");
+        if (!item || !item.request_id) continue;
+        if (item.kind && item.kind !== "approval") continue;
+        const at = Date.parse(item.createdAt || "");
+        if (Number.isFinite(at) && Date.now() - at > 15 * 60 * 1000) continue;
+        items.push(item);
+      } catch (_e) {}
+    }
+    return items;
+  } catch (_e) {
+    return [];
+  }
+};
 
 const fmt = (n) => {
   const v = Number(n) || 0;
@@ -76,9 +101,30 @@ export default class CoordinatorBoard extends View {
         this.active = active;
         this.activeWorkers = Array.isArray(active?.workers) ? active.workers.length : 0;
         const totalWorkers = list.reduce((n, p) => n + (Array.isArray(p.workers) ? p.workers.length : 0), 0);
+        const approvals = await readApprovals();
+        const approvalItems = approvals.map((a) => {
+          const project = list.find((p) => norm(p.folder) === norm(a.cwd)) ?? null;
+          const sessionId = String(a.session_id ?? "");
+          const worker = project?.workers?.find((w) => {
+            const wid = String(w.sessionId ?? w.session_id ?? "");
+            if (wid && sessionId) return wid === sessionId;
+            return norm(w.folder ?? project.folder) === norm(a.cwd);
+          }) ?? null;
+          const fallback = String(a.cwd ?? "").replace(/\\/g, "/").split("/").filter(Boolean).pop() || "Hermes";
+          return {
+            project: project?.id ?? fallback,
+            worker: worker?.name ?? (sessionId ? sessionId.slice(0, 14) : "Hermes"),
+            kind: "permission",
+            text: a.prompt || "Menunggu izin Hermes",
+            address: worker?.terminal ?? null,
+            requestId: a.request_id,
+          };
+        });
+        const manualInbox = Array.isArray(board.inbox) ? board.inbox : [];
         this.data = {
           ...EMPTY,
           ...board,
+          inbox: [...approvalItems, ...manualInbox],
           done: Array.isArray(board.done) ? board.done : [],
           project: board.project ?? "Semua Project",
           workers: {
@@ -151,7 +197,7 @@ export default class CoordinatorBoard extends View {
       .bg(t.surface)
       .border(1)
       .border_color(t.border)
-      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click(() => run("terminal.peek", { terminal: address })))
+      .when(clickable, (el) => el.hover((s) => s.bg(t.hover)).cursor_pointer().on_click((_e, cx) => { run("pane.focus", { terminal: address }); cx.notify(); }))
       .child(div().text_size(full ? 13.5 : 12).text_color(t.foreground).child(title))
       .when(detail, (el) => el.child(div().text_size(full ? 12.5 : 11.5).text_color(t.muted).child(detail)));
   }

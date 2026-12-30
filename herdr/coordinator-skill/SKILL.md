@@ -33,10 +33,11 @@ You are the single coordinator session named `coordinator` in the Herdr layout
 - Default worker workspace is the project's `folder`. Use a git worktree only
   when two tasks must edit the same repo in parallel; give that worker its own
   `folder` in the worktree.
-- Use the exact `coordinator` tab for conversation with the user. Workers are
-  background tabs: create them with `focus: false` / `--focus false` so the
-  coordinator stays the active tab; reveal a worker with `terminal.peek`,
-  never `pane.focus`.
+- The top-bar `coordinator` pill is permanent: click it to return to the
+  coordinator tab; never rename, close, or replace that tab. Workers are separate
+  Hermes tabs created with `focus: false`. Clicking a worker in EXPLORER or an
+  approval in BOARD focuses that worker tab with `pane.focus`; the coordinator
+  pill stays visible so the user can return with one click.
 
 ## Files
 
@@ -120,13 +121,25 @@ is alive. To focus an existing worker use `do tab.select --id <tab>` or
 ## Board and explorer
 
 The explorer mod writes the selected project id to `coordinator-projects.json`
-under `active`. Read that file at the start of each request so clicking a folder
-in the UI switches the working project.
+under `active`; each folder has its own chevron and `collapsed` list so folders
+open/close independently, and every expanded folder lists its worker tabs.
+Clicking a folder selects it; clicking a worker focuses its tab; the top-bar
+`coordinator` pill returns to the coordinator tab. Read `coordinator-projects.json`
+at the start of each request so clicking a folder in the UI switches the working
+project. The right board shows only the active project's `Perlu Izin` and
+`Selesai`; top-bar Inbox, Ringkasan, PR, Issue and Kanban open global modals.
 
-When a worker reports a decision/permission question, add an inbox entry to the
-global `coordinator-board.json` with `project`, `worker`, `kind` (`decision` or
-`permission`), `text` and optional `address`. When resolved, remove it from
-`inbox` and append it to `done`.
+Permissions are live from Hermes, not hand-written state. The enabled plugin
+`herdr-approvals` listens to `on_human_input_request` / `on_human_input_resolved`
+and writes one file per pending approval to `data/approvals/<request_id>.json`
+(session_id, cwd, redacted prompt). The board merges those files into Inbox,
+marks the project/worker dot only while one is pending, and clicking the item
+focuses the worker tab. Do not add fake `blocked` worker status or fake
+`kind: permission` inbox items to test the UI. Decisions that need the user but
+are not tool approvals can still use the global `coordinator-board.json` inbox.
+
+Worker entries should include `terminal` plus `sessionId` (Hermes `local-...` id)
+so approvals map to the right worker; mapping falls back to the project folder.
 
 Keep `updatedAt` in local ISO time. Keep `workers.max` at 20.
 
