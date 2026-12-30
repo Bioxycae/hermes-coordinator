@@ -46,12 +46,9 @@ export default class CoordinatorExplorer extends View {
         const parsed = JSON.parse(text || "{}");
         this.raw = text || "";
         this.data = { ...EMPTY, ...parsed, projects: Array.isArray(parsed.projects) ? parsed.projects : [] };
-        if (!this.collapsedReady) {
-          const saved = Array.isArray(parsed.collapsed) ? parsed.collapsed : null;
-          if (saved) this.collapsed = new Set(saved);
-          else this.collapsed = new Set(this.data.projects.filter((p) => p.id !== this.data.active).map((p) => p.id));
-          this.collapsedReady = true;
-        }
+        const saved = Array.isArray(parsed.collapsed) ? parsed.collapsed : null;
+        this.collapsed = saved ? new Set(saved) : new Set(this.data.projects.filter((p) => p.id !== this.data.active).map((p) => p.id));
+        this.collapsedReady = true;
         try {
           const names = await readdir(approvalsPath());
           const items = [];
